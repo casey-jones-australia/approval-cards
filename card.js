@@ -1,4 +1,4 @@
-/* approval-cards renderer v2.6. Master copy lives in the approval-cards skill (assets/card.js); the public repo only mirrors it. */
+/* approval-cards renderer v2.7. Master copy lives in the approval-cards skill (assets/card.js); the public repo only mirrors it. */
 (function () {
   var CSS = '.ac{font-size:14px;line-height:1.6;color:var(--text-primary)}'
     + '.ac [hidden]{display:none !important}'
@@ -172,9 +172,10 @@
         picks.push(sel);
         body.appendChild(el('div', { style: 'display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap' }, [el('span', { 'class': 'dt', text: o.label }), sel]));
       });
-      var canEdit = !live && r.editable !== false && (r.editable || r.type === 'email') && (r.body || r.preview);
+      var isComment = r.type === 'comment';
+      var canEdit = !live && r.editable !== false && (r.editable || r.type === 'email' || isComment) && (r.body || r.preview || (isComment && r.full));
       if (canEdit) {
-        var full = r.body || (r.preview + (r.rest ? '\n\n' + r.rest : ''));
+        var full = r.body || (r.preview ? r.preview + (r.rest ? '\n\n' + r.rest : '') : r.full);
         var ta = el('textarea', { 'class': 'ed', 'aria-label': 'Edit ' + (r.title || 'email'), spellcheck: 'true' });
         ta.value = full; ta.dataset.n = String(n); ta.dataset.orig = full;
         var edPill = el('span', { 'class': 'pill', style: 'background:var(--bg-accent);color:var(--text-accent)', text: 'Edited' });
@@ -182,12 +183,12 @@
         var fit = function (t) { return function () { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }; }(ta);
         ta.addEventListener('input', function (t, p, f) { return function () { f(); p.hidden = t.value === t.dataset.orig; }; }(ta, edPill, fit));
         edits.push(ta); body.appendChild(ta);
-        body.appendChild(el('div', { 'class': 'dt', style: 'font-size:12px;margin-top:2px', text: 'Edit the text above if you like; your version is what gets sent.' }));
+        body.appendChild(el('div', { 'class': 'dt', style: 'font-size:12px;margin-top:2px', text: 'Edit the text above if you like; your version is what gets ' + (isComment ? 'posted.' : 'sent.') }));
         setTimeout(fit, 0);
       } else if (r.preview) body.appendChild(el('div', { 'class': 'pv', text: r.preview }));
       var links = el('div', { style: 'margin-top:6px' }), boxes = [];
       if (r.rest && !canEdit) { var x = toggle(r.restLabel || 'rest of email', r.rest); links.appendChild(x[0]); boxes.push(x[1]); }
-      if (r.full) { var y = toggle(r.fullLabel || (r.type === 'email' || r.type === 'forward' ? 'full email' : r.type === 'invoice' ? 'invoice' : 'task'), r.full, r.type === 'invoice'); links.appendChild(y[0]); boxes.push(y[1]); }
+      if (r.full && !(canEdit && !r.body && !r.preview)) { var y = toggle(r.fullLabel || (r.type === 'email' || r.type === 'forward' ? 'full email' : r.type === 'invoice' ? 'invoice' : 'task'), r.full, r.type === 'invoice'); links.appendChild(y[0]); boxes.push(y[1]); }
       if (r.original) { var z = toggle(r.originalLabel || 'their email', r.original, true); links.appendChild(z[0]); boxes.push(z[1]); }
       boxes.forEach(function (b) { body.appendChild(b); });
       if (links.childNodes.length) body.appendChild(links);
