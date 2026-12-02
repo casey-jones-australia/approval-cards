@@ -1,4 +1,4 @@
-/* approval-cards renderer v2.5. Master copy lives in the approval-cards skill (assets/card.js); the public repo only mirrors it. */
+/* approval-cards renderer v2.6. Master copy lives in the approval-cards skill (assets/card.js); the public repo only mirrors it. */
 (function () {
   var CSS = '.ac{font-size:14px;line-height:1.6;color:var(--text-primary)}'
     + '.ac [hidden]{display:none !important}'
@@ -28,6 +28,8 @@
     + '.ac .lk:hover{text-decoration:underline}'
     + '.ac a{color:var(--text-accent);text-decoration:none}.ac a:hover{text-decoration:underline}'
     + '.ac .pill{font-size:11px;padding:1px 8px;border-radius:999px;margin-left:8px;font-weight:400;vertical-align:1px}'
+    + '.ac textarea.ed{margin-top:8px;width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;background:var(--surface-1);border:0.5px solid var(--border);font:inherit;font-size:13px;line-height:1.6;resize:vertical;overflow:hidden;min-height:0;height:auto}'
+    + '.ac textarea.ed:focus{background:var(--surface-2)}'
     + '.ac .sug{font-size:11px;padding:1px 8px;border-radius:999px;background:var(--surface-1);color:var(--text-secondary);margin-left:8px;font-weight:400}';
 
   var TYPE = {
@@ -76,7 +78,7 @@
   window.renderCard = function (root, cfg) {
     if (!document.getElementById('ac-css')) document.head.appendChild(el('style', { id: 'ac-css', text: CSS }));
     root.className = 'ac'; root.textContent = '';
-    var ticks = [], picks = [], n = 0;
+    var ticks = [], picks = [], edits = [], n = 0;
     var outer = el('div', { style: 'background:var(--surface-1);border-radius:12px;padding:12px' });
     var card = el('div', { style: 'background:var(--surface-2);border:0.5px solid var(--border);border-radius:12px;padding:1.1rem 1.25rem' });
     outer.appendChild(card); root.appendChild(outer);
@@ -170,9 +172,21 @@
         picks.push(sel);
         body.appendChild(el('div', { style: 'display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap' }, [el('span', { 'class': 'dt', text: o.label }), sel]));
       });
-      if (r.preview) body.appendChild(el('div', { 'class': 'pv', text: r.preview }));
+      var canEdit = !live && r.editable !== false && (r.editable || r.type === 'email') && (r.body || r.preview);
+      if (canEdit) {
+        var full = r.body || (r.preview + (r.rest ? '\n\n' + r.rest : ''));
+        var ta = el('textarea', { 'class': 'ed', 'aria-label': 'Edit ' + (r.title || 'email'), spellcheck: 'true' });
+        ta.value = full; ta.dataset.n = String(n); ta.dataset.orig = full;
+        var edPill = el('span', { 'class': 'pill', style: 'background:var(--bg-accent);color:var(--text-accent)', text: 'Edited' });
+        edPill.hidden = true; title.appendChild(edPill);
+        var fit = function (t) { return function () { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }; }(ta);
+        ta.addEventListener('input', function (t, p, f) { return function () { f(); p.hidden = t.value === t.dataset.orig; }; }(ta, edPill, fit));
+        edits.push(ta); body.appendChild(ta);
+        body.appendChild(el('div', { 'class': 'dt', style: 'font-size:12px;margin-top:2px', text: 'Edit the text above if you like; your version is what gets sent.' }));
+        setTimeout(fit, 0);
+      } else if (r.preview) body.appendChild(el('div', { 'class': 'pv', text: r.preview }));
       var links = el('div', { style: 'margin-top:6px' }), boxes = [];
-      if (r.rest) { var x = toggle(r.restLabel || 'rest of email', r.rest); links.appendChild(x[0]); boxes.push(x[1]); }
+      if (r.rest && !canEdit) { var x = toggle(r.restLabel || 'rest of email', r.rest); links.appendChild(x[0]); boxes.push(x[1]); }
       if (r.full) { var y = toggle(r.fullLabel || (r.type === 'email' || r.type === 'forward' ? 'full email' : r.type === 'invoice' ? 'invoice' : 'task'), r.full, r.type === 'invoice'); links.appendChild(y[0]); boxes.push(y[1]); }
       if (r.original) { var z = toggle(r.originalLabel || 'their email', r.original, true); links.appendChild(z[0]); boxes.push(z[1]); }
       boxes.forEach(function (b) { body.appendChild(b); });
@@ -214,12 +228,15 @@
     go.addEventListener('click', function () {
       var on = ticks.filter(function (t) { return t.checked; }).map(function (t) { return t.dataset.n; });
       var nt = notes.value.trim();
-      if (ticks.length && !on.length && !nt) { msg.textContent = 'Tick at least one ' + unit + ' or add a note'; return; }
+      var ed = edits.filter(function (t) { return t.value !== t.dataset.orig; });
+      if (ticks.length && !on.length && !nt && !ed.length) { msg.textContent = 'Tick at least one ' + unit + ' or add a note'; return; }
       var head = on.length ? (cfg.prefix || 'Approve changes') + ' ' + on.join(', ') : 'Redraft' + (cfg.id ? ' ' + cfg.id : '');
       var parts = [head];
       picks.forEach(function (s) { if (on.indexOf(s.dataset.n) >= 0) parts.push(s.dataset.k + ' ' + s.dataset.n + ' = ' + s.value); });
       if (nt) parts.push('notes: ' + nt);
-      send(parts.join(' · '), go);
+      var out = parts.join(' · ');
+      ed.forEach(function (t) { out += '\n\nedited ' + t.dataset.n + ' (send exactly this):\n"""\n' + t.value.replace(/\s+$/, '') + '\n"""'; });
+      send(out, go);
     });
     upd();
   };
